@@ -7,7 +7,10 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "test": "node --require ts-node/register --test \"test/**/*.test.ts\"",
-    "emulator:storage": "firebase emulators:start --only storage --import=./.emulator-data --export-on-exit=./.emulator-data"
+    "emulator:storage": "firebase emulators:start --only storage --import=./.emulator-data --export-on-exit=./.emulator-data",
+    "firebase:deploy:rules": "firebase deploy --only firestore:rules,storage",
+    "firebase:deploy:indexes": "firebase deploy --only firestore:indexes",
+    "firebase:deploy:all": "firebase deploy --only firestore,storage"
   },
   "keywords": [],
   "author": "",
