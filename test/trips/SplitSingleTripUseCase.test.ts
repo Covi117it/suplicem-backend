@@ -16,7 +16,12 @@ describe("SplitSingleTripUseCase - Fraccionamiento de un viaje individual", () =
         const t = trips.find((item) => item.id === tripId);
         if (t) {
           t.status = status;
-          t.cancellationReason = reason;
+          if (status === "split") {
+            t.splitReason = reason;
+            t.splitAt = new Date().toISOString();
+          } else {
+            t.cancellationReason = reason;
+          }
         }
       },
       createTripAtomic: async (trip: any) => {
@@ -28,7 +33,7 @@ describe("SplitSingleTripUseCase - Fraccionamiento de un viaje individual", () =
   };
 
   test("Escenario 1: Fracciona un viaje de 41.25 t en 2 sub-viajes (20.63 t y 20.62 t)", async () => {
-    const initialTrip = {
+    const initialTrip: any = {
       id: "trip-original-1",
       tripNumber: "TRIP-1002-1",
       orderIds: ["ord-1002"],
@@ -46,20 +51,28 @@ describe("SplitSingleTripUseCase - Fraccionamiento de un viaje individual", () =
     ]);
 
     assert.strictEqual(result.length, 2);
-    // El viaje original debe estar cancelado
-    assert.strictEqual(initialTrip.status, "canceled");
-    // Nuevos viajes creados
+    // El viaje original debe marcarse como fraccionado ('split'), no cancelado
+    assert.strictEqual(initialTrip.status, "split");
+    assert.ok(initialTrip.splitAt);
+    // Nuevos viajes creados con trazabilidad explícita
     assert.strictEqual(tripRepo.trips.length, 3);
     assert.strictEqual(tripRepo.trips[1].tripNumber, "TRIP-1002-1-A");
+    assert.strictEqual(tripRepo.trips[1].parentTripId, "trip-original-1");
+    assert.strictEqual(tripRepo.trips[1].parentTripNumber, "TRIP-1002-1");
+    assert.ok(tripRepo.trips[1].splitAt);
+    assert.strictEqual(tripRepo.trips[1].isFractional, true);
     assert.strictEqual(tripRepo.trips[1].assignedDriverId, "driver-1");
     assert.strictEqual(tripRepo.trips[1].status, "accepted");
     assert.strictEqual(tripRepo.trips[2].tripNumber, "TRIP-1002-1-B");
+    assert.strictEqual(tripRepo.trips[2].parentTripId, "trip-original-1");
+    assert.strictEqual(tripRepo.trips[2].parentTripNumber, "TRIP-1002-1");
+    assert.ok(tripRepo.trips[2].splitAt);
     assert.strictEqual(tripRepo.trips[2].assignedDriverId, "driver-2");
     assert.strictEqual(tripRepo.trips[2].status, "accepted");
   });
 
   test("Escenario 2: Rechaza si el tonelaje dividido supera el tonelaje del viaje original", async () => {
-    const initialTrip = {
+    const initialTrip: any = {
       id: "trip-original-2",
       tripNumber: "TRIP-1002-2",
       orderIds: ["ord-1002"],
@@ -86,7 +99,7 @@ describe("SplitSingleTripUseCase - Fraccionamiento de un viaje individual", () =
   });
 
   test("Escenario 3: Rechaza si no se divide en al menos 2 sub-viajes", async () => {
-    const initialTrip = {
+    const initialTrip: any = {
       id: "trip-original-3",
       tripNumber: "TRIP-1002-3",
       orderIds: ["ord-1002"],

@@ -133,7 +133,7 @@ export class UpdateOrderStatusUseCase {
       try {
         if (order.deliveryType === "domicilio") {
           const existingTrip = await this.tripRepo.getTripByOrderId(orderId);
-          if (!existingTrip || existingTrip.status === "canceled") {
+          if (!existingTrip || existingTrip.status === "canceled" || existingTrip.status === "split") {
             const baseTripNumber = `TRIP-${order.orderNumber || orderId.slice(0, 6).toUpperCase()}`;
 
             if (tripsPlan && tripsPlan.length > 0) {

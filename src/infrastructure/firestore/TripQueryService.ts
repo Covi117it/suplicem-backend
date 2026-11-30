@@ -1,6 +1,7 @@
 import { firestore } from "../../config/firebase";
 import { FieldPath, type QueryDocumentSnapshot, type QuerySnapshot } from "firebase-admin/firestore";
 import { Trip } from "../../domain/entities/Trip";
+import { enrichTripSplitMetadata, isFractionalTrip, isNonActiveTripStatus } from "../../domain/services/TripSplitHelper";
 
 export class TripQueryService {
   static chunkArray<T>(arr: T[], size: number): T[][] {
@@ -117,9 +118,36 @@ export class TripQueryService {
       });
     }
 
-    return {
+    const enrichedTrip = enrichTripSplitMetadata({
       id: tripSnap.id,
       ...tripData,
+    });
+
+    if (
+      enrichedTrip.status === "split" &&
+      (!enrichedTrip.splitIntoTripNumbers || enrichedTrip.splitIntoTripNumbers.length === 0) &&
+      tripData.orderIds &&
+      tripData.orderIds.length > 0
+    ) {
+      const siblingSnap = await firestore
+        .collection("trips")
+        .where("orderIds", "array-contains", tripData.orderIds[0])
+        .get();
+      const childTrips = siblingSnap.docs
+        .filter((d) => d.id !== tripSnap.id)
+        .map((d) => ({ id: d.id, ...d.data() } as Trip))
+        .filter((t) => t.parentTripId === tripSnap.id || isFractionalTrip(t));
+
+      if (childTrips.length > 0) {
+        enrichedTrip.splitIntoTripIds = childTrips
+          .map((t) => t.id)
+          .filter((id): id is string => Boolean(id));
+        enrichedTrip.splitIntoTripNumbers = childTrips.map((t) => t.tripNumber);
+      }
+    }
+
+    return {
+      ...enrichedTrip,
       driver: driverData,
       orders,
     };
@@ -146,7 +174,7 @@ export class TripQueryService {
       tripSnap.docs.find((d: QueryDocumentSnapshot) =>
         ["available", "accepted", "started", "in_progress"].includes(d.data().status)
       ) ||
-      tripSnap.docs.find((d: QueryDocumentSnapshot) => d.data().status !== "canceled");
+      tripSnap.docs.find((d: QueryDocumentSnapshot) => !isNonActiveTripStatus(d.data().status));
 
     if (!activeDoc) return null;
 

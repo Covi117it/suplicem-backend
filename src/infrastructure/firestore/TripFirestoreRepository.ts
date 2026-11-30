@@ -84,7 +84,8 @@ export class TripFirestoreRepository implements TripRepository {
   async createSplitTripsAtomic(
     orderId: string,
     tripsToCreate: Trip[],
-    tripIdsToCancel: string[]
+    tripIdsToCancel: string[],
+    splitOptions?: { splitAt?: string; splitReason?: string }
   ): Promise<string[]> {
     const createdTripIds = await firestore.runTransaction(async (transaction) => {
       // 1. Leer y validar orden
@@ -98,29 +99,41 @@ export class TripFirestoreRepository implements TripRepository {
         throw new Error(`La orden #${orderData?.orderNumber || orderId} no está aprobada.`);
       }
 
-      // 2. Cancelar viajes previos atómicamente
+      const splitAt = splitOptions?.splitAt || new Date().toISOString();
+      const splitReason =
+        splitOptions?.splitReason || "Reemplazado por nueva planificación fraccionada de viajes";
+
+      // Preparar referencias e IDs de los nuevos sub-viajes antes de actualizar el viaje origen
+      const plannedEntries = tripsToCreate.map((trip) => {
+        const tripRef = firestore.collection("trips").doc();
+        return { trip, tripRef, newId: tripRef.id };
+      });
+      const ids = plannedEntries.map((entry) => entry.newId);
+      const splitIntoTripNumbers = plannedEntries.map((entry) => entry.trip.tripNumber);
+
+      // 2. Marcar viajes previos como fraccionados ('split') atómicamente
       for (const cancelId of tripIdsToCancel) {
         const cRef = firestore.collection("trips").doc(cancelId);
         transaction.update(cRef, {
-          status: "canceled",
-          cancellationReason: "Reemplazado por nueva planificación fraccionada de viajes",
-          updatedAt: new Date().toISOString(),
+          status: "split",
+          assignedDriverId: "",
+          driverId: "",
+          splitAt,
+          splitReason,
+          splitIntoTripIds: ids,
+          splitIntoTripNumbers,
+          updatedAt: splitAt,
         });
       }
 
       // 3. Crear los nuevos viajes atómicamente
-      const ids: string[] = [];
       const deliveries = (orderData?.deliveries || []).map((d: any) => ({ ...d }));
 
-      for (const trip of tripsToCreate) {
-        const tripRef = firestore.collection("trips").doc();
-        const newId = tripRef.id;
-        ids.push(newId);
-
+      for (const { trip, tripRef, newId } of plannedEntries) {
         transaction.set(tripRef, {
           ...trip,
           id: newId,
-          createdAt: trip.createdAt || new Date().toISOString(),
+          createdAt: trip.createdAt || splitAt,
         });
 
         // Vincular con entregas si coincide deliveryId o asignar por capacidad
@@ -364,14 +377,16 @@ export class TripFirestoreRepository implements TripRepository {
   async updateTripStatus(tripId: string, status: string, cancellationReason?: string): Promise<void> {
     if (status === "completed") {
       await this.completeTrip(tripId);
-    } else if (status === "available" || status === "canceled") {
+    } else if (status === "available" || status === "canceled" || status === "split") {
       const tripDoc = await firestore.collection("trips").doc(tripId).get();
       const tripData = tripDoc.data();
 
+      const nowIso = new Date().toISOString();
       const tripUpdate: any = {
         status: status,
         assignedDriverId: "",
         driverId: "",
+        updatedAt: nowIso,
       };
 
       if (status === "canceled") {
@@ -379,9 +394,14 @@ export class TripFirestoreRepository implements TripRepository {
         if (cancellingDriver) {
           tripUpdate.canceledByDriverId = cancellingDriver;
         }
-        tripUpdate.canceledAt = new Date().toISOString();
+        tripUpdate.canceledAt = nowIso;
         if (cancellationReason) {
           tripUpdate.cancellationReason = cancellationReason;
+        }
+      } else if (status === "split") {
+        tripUpdate.splitAt = nowIso;
+        if (cancellationReason) {
+          tripUpdate.splitReason = cancellationReason;
         }
       }
 
@@ -529,7 +549,7 @@ export class TripFirestoreRepository implements TripRepository {
 
       return snapshot.docs
         .map((doc) => ({ id: doc.id, ...doc.data() } as Trip))
-        .filter((trip) => trip.status !== "canceled");
+        .filter((trip) => trip.status !== "canceled" && trip.status !== "split");
     });
   }
 

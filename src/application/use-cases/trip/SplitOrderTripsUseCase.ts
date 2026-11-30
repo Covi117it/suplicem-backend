@@ -96,11 +96,15 @@ export class SplitOrderTripsUseCase {
       );
     }
 
-    // 3. Identificar viajes previos a cancelar
+    // 3. Identificar viajes previos a marcar como fraccionados
     const replaceableTrips = existingTrips.filter((t) =>
       ["available", "assigned", "accepted"].includes(t.status || "")
     );
     const tripIdsToCancel = replaceableTrips.map((t) => t.id).filter(Boolean) as string[];
+    const parentTrip = replaceableTrips[0];
+    const nowIso = new Date().toISOString();
+    const isSplitOperation = trips.length > 1 || Boolean(parentTrip);
+    const splitReason = "Reemplazado por nueva planificación fraccionada de viajes";
 
     // 4. Construir en memoria los nuevos viajes planificados
     const tripsToCreate: Trip[] = [];
@@ -133,22 +137,29 @@ export class SplitOrderTripsUseCase {
         status: isDriverAssigned ? "accepted" : "available",
         assignedDriverId: resolvedDriverId || undefined,
         driverId: isDriverAssigned ? resolvedDriverId : undefined,
-        acceptedAt: isDriverAssigned ? new Date().toISOString() : undefined,
-        createdAt: new Date().toISOString(),
+        acceptedAt: isDriverAssigned ? nowIso : undefined,
+        createdAt: nowIso,
         deliveryPin: generatedPin,
         deliveryId: tripData.deliveryId || undefined,
         destinationAddress: tripData.destinationAddress || undefined,
+        isFractional: isSplitOperation,
+        parentTripId: parentTrip?.id,
+        parentTripNumber: parentTrip?.tripNumber,
+        splitAt: isSplitOperation ? nowIso : undefined,
       });
     }
 
     // 5. Ejecutar transacción atómica indivisible (Todo o Nada)
     if (this.tripRepo.createSplitTripsAtomic) {
-      return await this.tripRepo.createSplitTripsAtomic(orderId, tripsToCreate, tripIdsToCancel);
+      return await this.tripRepo.createSplitTripsAtomic(orderId, tripsToCreate, tripIdsToCancel, {
+        splitAt: nowIso,
+        splitReason,
+      });
     }
 
     // Fallback retrocompatible para mocks de pruebas unitarias
     for (const cancelId of tripIdsToCancel) {
-      await this.tripRepo.updateTripStatus(cancelId, "canceled", "Reemplazado por nueva planificación fraccionada de viajes");
+      await this.tripRepo.updateTripStatus(cancelId, "split", splitReason);
     }
     const createdTripIds: string[] = [];
     for (const newTrip of tripsToCreate) {

@@ -50,6 +50,9 @@ export class UpdateTripStatusUseCase {
     if (currentStatus === "canceled") {
       throw new Error("El viaje está cancelado y no puede cambiar de estado.");
     }
+    if (currentStatus === "split") {
+      throw new Error("El viaje fue fraccionado en sub-viajes y no puede cambiar de estado.");
+    }
 
     // 2. Matriz de transiciones permitidas
     const allowedTransitions: Record<string, string[]> = {

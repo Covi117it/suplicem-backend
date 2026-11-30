@@ -13,7 +13,11 @@ export interface TripRepository {
   createSplitTripsAtomic?(
     orderId: string,
     tripsToCreate: Trip[],
-    tripIdsToCancel: string[]
+    tripIdsToCancel: string[],
+    splitOptions?: {
+      splitAt?: string;
+      splitReason?: string;
+    }
   ): Promise<string[]>;
   getAvailable(driverId?: string): Promise<Trip[]>;
   getById(tripId: string): Promise<Trip | null>;

@@ -1,4 +1,5 @@
 import { TripRepository } from "../../../domain/repositories/TripRepository";
+import { enrichTripSplitMetadata } from "../../../domain/services/TripSplitHelper";
 
 export class GetTripDetailsUseCase {
   constructor(private tripRepo: TripRepository) {}
@@ -42,8 +43,8 @@ export class GetTripDetailsUseCase {
       authUser?.userType === "client" &&
       trip.orders?.some((o: any) => o.userId === authUser.uid || o.userUid === authUser.uid);
 
-    // Clonar para no mutar la entidad en memoria o caché
-    const sanitized = { ...trip };
+    // Clonar para no mutar la entidad en memoria o caché y normalizar trazabilidad de fraccionamiento
+    const sanitized = enrichTripSplitMetadata({ ...trip });
 
     // 1. Cero Fuga de PIN: El código de entrega de 4 dígitos nunca se expone a choferes ni a terceros
     if (!isAdmin && !isClientOwner && sanitized.deliveryPin) {

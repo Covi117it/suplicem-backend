@@ -38,8 +38,8 @@ export class TripAuthorizationService {
     const trip = await this.tripRepo.getById(tripId);
     if (!trip) return false;
 
-    // Privacidad GPS: si el viaje ya fue completado o cancelado, no se transmite en tiempo real
-    const isTerminated = ["completed", "canceled"].includes(trip.status);
+    // Privacidad GPS: si el viaje ya fue completado, cancelado o fraccionado, no se transmite en tiempo real
+    const isTerminated = ["completed", "canceled", "split"].includes(trip.status);
     if (isTerminated) return false;
 
     // Si es el chofer asignado al viaje, puede observarlo

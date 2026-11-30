@@ -76,6 +76,8 @@ export class SplitSingleTripUseCase {
     }
 
     // 2. Construir los nuevos sub-viajes en memoria
+    const nowIso = new Date().toISOString();
+    const splitReason = "Dividido en sub-viajes fraccionados";
     const tripsToCreate: Trip[] = [];
     const needsAutoDriver = subTrips.some((t) => !(t.driverId || "").trim());
     const driverContext =
@@ -105,19 +107,26 @@ export class SplitSingleTripUseCase {
         status: isAssigned ? "accepted" : "available",
         assignedDriverId: resolvedDriverId || undefined,
         driverId: isAssigned ? resolvedDriverId : undefined,
-        acceptedAt: isAssigned ? new Date().toISOString() : undefined,
-        createdAt: new Date().toISOString(),
+        acceptedAt: isAssigned ? nowIso : undefined,
+        createdAt: nowIso,
         deliveryPin: generatedPin,
+        isFractional: true,
+        parentTripId: trip.id || tripId,
+        parentTripNumber: trip.tripNumber,
+        splitAt: nowIso,
       });
     }
 
-    // 3. Ejecutar cancelación y creación atómica indivisible (Todo o Nada)
+    // 3. Ejecutar fraccionamiento y creación atómica indivisible (Todo o Nada)
     if (this.tripRepo.createSplitTripsAtomic) {
-      return await this.tripRepo.createSplitTripsAtomic(orderIds[0], tripsToCreate, [tripId]);
+      return await this.tripRepo.createSplitTripsAtomic(orderIds[0], tripsToCreate, [tripId], {
+        splitAt: nowIso,
+        splitReason,
+      });
     }
 
     // Fallback retrocompatible para mocks de tests unitarios
-    await this.tripRepo.updateTripStatus(tripId, "canceled", "Dividido en sub-viajes fraccionados");
+    await this.tripRepo.updateTripStatus(tripId, "split", splitReason);
     const createdTripIds: string[] = [];
     for (const newTrip of tripsToCreate) {
       const newId = await this.tripRepo.createTripAtomic(newTrip, orderIds);

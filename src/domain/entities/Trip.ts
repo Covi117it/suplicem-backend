@@ -6,10 +6,11 @@ export interface Trip {
   orderIds: string[];
   comments?: string;
   totalTons: number;
-  status: "available" | "assigned" | "accepted" | "in_progress" | "completed" | "canceled" | "started" | string;
+  status: "available" | "assigned" | "accepted" | "in_progress" | "completed" | "canceled" | "split" | "started" | string;
   assignedDriverId?: string;
   driverId?: string;
   createdAt: string;
+  updatedAt?: string;
   assignedAt?: string;
   acceptedAt?: string;
   driver?: any;
@@ -20,4 +21,11 @@ export interface Trip {
   canceledByDriverId?: string;
   canceledAt?: string;
   previousCancellationReason?: string;
+  isFractional?: boolean;
+  parentTripId?: string;
+  parentTripNumber?: string;
+  splitAt?: string;
+  splitReason?: string;
+  splitIntoTripIds?: string[];
+  splitIntoTripNumbers?: string[];
 }

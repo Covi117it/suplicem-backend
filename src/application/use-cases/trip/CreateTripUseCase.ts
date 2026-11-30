@@ -62,7 +62,7 @@ export class CreateTripUseCase {
         existingTrips = await this.tripRepo.getTripsByOrderId(orderId);
       } else {
         const singleTrip = await this.tripRepo.getTripByOrderId(orderId);
-        if (singleTrip && singleTrip.status !== "canceled") {
+        if (singleTrip && singleTrip.status !== "canceled" && singleTrip.status !== "split") {
           existingTrips = [singleTrip];
         }
       }

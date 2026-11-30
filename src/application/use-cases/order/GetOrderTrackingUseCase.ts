@@ -96,7 +96,7 @@ export class GetOrderTrackingUseCase {
     }
     if (rawTrips.length === 0) {
       const single = await this.tripRepo.getTripByOrderId(orderId);
-      if (single && single.status !== "canceled") {
+      if (single && single.status !== "canceled" && single.status !== "split") {
         rawTrips = [single];
       }
     }

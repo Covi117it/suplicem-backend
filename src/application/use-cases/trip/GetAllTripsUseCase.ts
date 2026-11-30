@@ -2,6 +2,7 @@ import { Trip } from "../../../domain/entities/Trip";
 import { TripRepository, TripFilters } from "../../../domain/repositories/TripRepository";
 import { OrderRepository } from "../../../domain/repositories/OrderRepository";
 import { UserRepository } from "../../../domain/repositories/UserRepository";
+import { enrichTripSplitMetadata, isFractionalTrip } from "../../../domain/services/TripSplitHelper";
 
 export interface TripsQueryParams {
   actorUid?: string;
@@ -26,14 +27,10 @@ export interface PaginatedTripsResult {
     pendingTrips: number;
     inRouteTrips: number;
     fractionalTrips: number;
+    splitTrips: number;
     completedTrips: number;
     totalTonsInTransit: number;
   };
-}
-
-function isFractionalTripNumber(tripNumber?: string): boolean {
-  if (!tripNumber) return false;
-  return /-\d+$/.test(tripNumber.trim());
 }
 
 export class GetAllTripsUseCase {
@@ -85,7 +82,8 @@ export class GetAllTripsUseCase {
     actor?: { uid: string; userType: string },
     filters?: TripFilters
   ): Promise<Trip[]> {
-    const trips = await this.tripRepo.getAll(filters);
+    const rawTrips = await this.tripRepo.getAll(filters);
+    const trips = rawTrips.map((t) => enrichTripSplitMetadata(t));
     if (actor?.userType !== "seller" || !this.orderRepo) {
       return trips;
     }
@@ -104,7 +102,10 @@ export class GetAllTripsUseCase {
 
   async executePaginated(params: TripsQueryParams): Promise<PaginatedTripsResult> {
     const statusForRepo =
-      params.status && params.status !== "Todos" && params.status !== "fractional"
+      params.status &&
+      params.status !== "Todos" &&
+      params.status !== "fractional" &&
+      params.status !== "split"
         ? params.status
         : undefined;
 
@@ -124,7 +125,8 @@ export class GetAllTripsUseCase {
       accepted: 2,
       available: 3,
       completed: 4,
-      canceled: 5,
+      split: 5,
+      canceled: 6,
     };
 
     const sorted = [...scopedTrips].sort((a, b) => {
@@ -139,6 +141,7 @@ export class GetAllTripsUseCase {
       available: 0,
       accepted: 0,
       fractional: 0,
+      split: 0,
       completed: 0,
       canceled: 0,
     };
@@ -155,7 +158,7 @@ export class GetAllTripsUseCase {
       if (counts[status] !== undefined) {
         counts[status]++;
       }
-      if (isFractionalTripNumber(t.tripNumber)) {
+      if (isFractionalTrip(t)) {
         counts.fractional++;
       }
       if (["available", "accepted", "started", "in_progress"].includes(t.status || "")) {
@@ -171,12 +174,13 @@ export class GetAllTripsUseCase {
         q === "" ||
         trip.tripNumber?.toLowerCase().includes(q) ||
         trip.comments?.toLowerCase().includes(q) ||
+        trip.parentTripNumber?.toLowerCase().includes(q) ||
         trip.orderIds?.some((id) => id.toLowerCase().includes(q));
 
       const matchesStatus =
         !statusFilter ||
         statusFilter === "Todos" ||
-        (statusFilter === "fractional" && isFractionalTripNumber(trip.tripNumber)) ||
+        (statusFilter === "fractional" && isFractionalTrip(trip)) ||
         trip.status === statusFilter ||
         (statusFilter === "available" && trip.status === "assigned") ||
         (statusFilter === "accepted" &&
@@ -209,6 +213,7 @@ export class GetAllTripsUseCase {
         pendingTrips: counts.available,
         inRouteTrips: counts.accepted,
         fractionalTrips: counts.fractional,
+        splitTrips: counts.split,
         completedTrips: counts.completed,
         totalTonsInTransit,
       },

@@ -20,7 +20,12 @@ describe("SplitOrderTripsUseCase - Planificación y fraccionamiento de viajes", 
         const t = trips.find((item) => item.id === tripId);
         if (t) {
           t.status = status;
-          t.cancellationReason = reason;
+          if (status === "split") {
+            t.splitReason = reason;
+            t.splitAt = new Date().toISOString();
+          } else {
+            t.cancellationReason = reason;
+          }
         }
       },
       createTripAtomic: async (trip: any) => {
@@ -107,7 +112,14 @@ describe("SplitOrderTripsUseCase - Planificación y fraccionamiento de viajes", 
 
     assert.strictEqual(result.length, 2);
     const oldTrip = tripRepo.trips.find((t: any) => t.id === "old-single-trip");
-    assert.strictEqual(oldTrip.status, "canceled");
+    assert.strictEqual(oldTrip.status, "split");
+    assert.ok(oldTrip.splitAt);
+
+    const createdSubTrips = tripRepo.trips.filter((t: any) => t.id !== "old-single-trip");
+    assert.strictEqual(createdSubTrips[0].parentTripId, "old-single-trip");
+    assert.strictEqual(createdSubTrips[0].parentTripNumber, "TRIP-1002");
+    assert.ok(createdSubTrips[0].splitAt);
+    assert.strictEqual(createdSubTrips[0].isFractional, true);
   });
 
   test("Escenario 3: Rechaza si el tonelaje planificado excede el total de la orden", async () => {
