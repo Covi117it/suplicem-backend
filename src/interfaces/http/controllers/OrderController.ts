@@ -5,7 +5,6 @@ import { GetMyOrdersUseCase } from "../../../application/use-cases/order/GetMyOr
 import { GetAllOrdersUseCase } from "../../../application/use-cases/order/GetAllOrdersUseCase";
 import { UpdateOrderStatusUseCase } from "../../../application/use-cases/order/UpdateOrderStatusUseCase";
 import { UpdateOrderDeliveriesUseCase } from "../../../application/use-cases/order/UpdateOrderDeliveriesUseCase";
-import { UpdateOrderReceiptUseCase } from "../../../application/use-cases/order/UpdateOrderReceiptUseCase";
 import { GetOrderDispatchPlanUseCase } from "../../../application/use-cases/order/GetOrderDispatchPlanUseCase";
 import { uploadReceiptImage } from "../../../infrastructure/services/ImageStorageService";
 import { GetOrderByIdUseCase } from "../../../application/use-cases/order/GetOrderByIdUseCase";
@@ -47,7 +46,6 @@ export class OrderController {
     private getAllOrdersUseCase = new GetAllOrdersUseCase(orderRepo, userRepo),
     private updateOrderStatusUseCase = new UpdateOrderStatusUseCase(orderRepo, tripRepo, userRepo, notificationDispatcher),
     private updateOrderDeliveriesUseCase = new UpdateOrderDeliveriesUseCase(orderRepo),
-    private updateOrderReceiptUseCase = new UpdateOrderReceiptUseCase(orderRepo),
     private quoteOrderUseCase = new QuoteOrderUseCase(productRepo),
     private getOrderDispatchPlanUseCase = new GetOrderDispatchPlanUseCase(orderRepo)
   ) {}
@@ -251,43 +249,6 @@ export class OrderController {
       });
     } catch (error: any) {
       res.status(400).json({ success: false, message: error.message || "Error al actualizar las entregas" });
-    }
-  }
-
-  async updateReceipt(req: Request, res: Response) {
-    try {
-      const { id } = req.params;
-      const authUser = (req as any).user;
-
-      let receiptImageUrl = req.body?.receiptImage;
-      if (req.file) {
-        receiptImageUrl = await uploadReceiptImage(req.file, authUser?.uid || "general");
-      }
-
-      if (!receiptImageUrl) {
-        return res.status(400).json({ success: false, message: "Debe proporcionar una imagen o archivo de comprobante" });
-      }
-
-      await this.updateOrderReceiptUseCase.execute(
-        id,
-        receiptImageUrl,
-        authUser?.uid,
-        authUser?.userType,
-        req.file?.buffer
-      );
-
-      res.status(200).json({
-        success: true,
-        message: "Comprobante de pago actualizado correctamente",
-        receiptImage: receiptImageUrl,
-      });
-    } catch (error: any) {
-      const statusCode = error.message?.includes("permiso")
-        ? 403
-        : error.message?.includes("encontrada")
-        ? 404
-        : 500;
-      res.status(statusCode).json({ success: false, message: error.message || "Error al actualizar el comprobante" });
     }
   }
 
