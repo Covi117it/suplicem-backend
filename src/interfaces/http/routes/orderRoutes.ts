@@ -13,7 +13,6 @@ import {
   GetOrdersQuerySchema,
   QuoteOrderSchema,
 } from "../schemas/orderSchemas";
-import { validateReceiptUpload } from "../middlewares/validateReceiptUpload";
 import multer from "multer";
 
 const upload = multer({
@@ -124,19 +123,6 @@ export const orderRoutes = (router: Router) => {
     validate(UpdateOrderDeliveriesSchema),
     async (req, res) => {
       await orderController.updateDeliveries(req, res);
-    }
-  );
-
-  // 7. Adjuntar o actualizar comprobante de transferencia (Clientes y Administradores)
-  router.patch(
-    "/orders/:id/receipt",
-    authenticate,
-    requireRole(["client", "admin"]),
-    validateParams(OrderIdParamSchema),
-    upload.single("receiptImage"),
-    validateReceiptUpload,
-    async (req, res) => {
-      await orderController.updateReceipt(req, res);
     }
   );
 };
