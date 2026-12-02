@@ -85,7 +85,11 @@ export class TripFirestoreRepository implements TripRepository {
     orderId: string,
     tripsToCreate: Trip[],
     tripIdsToCancel: string[],
-    splitOptions?: { splitAt?: string; splitReason?: string }
+    splitOptions?: {
+      splitAt?: string;
+      splitReason?: string;
+      replacementStatus?: "split" | "canceled";
+    }
   ): Promise<string[]> {
     const createdTripIds = await firestore.runTransaction(async (transaction) => {
       // 1. Leer y validar orden
@@ -100,8 +104,12 @@ export class TripFirestoreRepository implements TripRepository {
       }
 
       const splitAt = splitOptions?.splitAt || new Date().toISOString();
+      const targetStatus = splitOptions?.replacementStatus || "split";
       const splitReason =
-        splitOptions?.splitReason || "Reemplazado por nueva planificación fraccionada de viajes";
+        splitOptions?.splitReason ||
+        (targetStatus === "split"
+          ? "Reemplazado por nueva planificación fraccionada de viajes"
+          : "Reemplazado por replanificación directa del viaje");
 
       // Preparar referencias e IDs de los nuevos sub-viajes antes de actualizar el viaje origen
       const plannedEntries = tripsToCreate.map((trip) => {
@@ -111,19 +119,30 @@ export class TripFirestoreRepository implements TripRepository {
       const ids = plannedEntries.map((entry) => entry.newId);
       const splitIntoTripNumbers = plannedEntries.map((entry) => entry.trip.tripNumber);
 
-      // 2. Marcar viajes previos como fraccionados ('split') atómicamente
+      // 2. Actualizar viajes previos atómicamente ('split' si se fracciona en 2+, 'canceled' si es replanificación directa)
       for (const cancelId of tripIdsToCancel) {
         const cRef = firestore.collection("trips").doc(cancelId);
-        transaction.update(cRef, {
-          status: "split",
-          assignedDriverId: "",
-          driverId: "",
-          splitAt,
-          splitReason,
-          splitIntoTripIds: ids,
-          splitIntoTripNumbers,
-          updatedAt: splitAt,
-        });
+        if (targetStatus === "canceled") {
+          transaction.update(cRef, {
+            status: "canceled",
+            assignedDriverId: "",
+            driverId: "",
+            canceledAt: splitAt,
+            cancellationReason: splitReason,
+            updatedAt: splitAt,
+          });
+        } else {
+          transaction.update(cRef, {
+            status: "split",
+            assignedDriverId: "",
+            driverId: "",
+            splitAt,
+            splitReason,
+            splitIntoTripIds: ids,
+            splitIntoTripNumbers,
+            updatedAt: splitAt,
+          });
+        }
       }
 
       // 3. Crear los nuevos viajes atómicamente
