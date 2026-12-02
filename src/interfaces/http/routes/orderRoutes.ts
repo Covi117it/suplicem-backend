@@ -11,6 +11,7 @@ import {
   UpdateOrderDeliveriesSchema,
   OrderIdParamSchema,
   GetOrdersQuerySchema,
+  QuoteOrderSchema,
 } from "../schemas/orderSchemas";
 import { validateReceiptUpload } from "../middlewares/validateReceiptUpload";
 import multer from "multer";
@@ -43,6 +44,16 @@ export const orderRoutes = (router: Router) => {
       await orderController.create(req, res);
     }
   );
+
+  router.post(
+  "/orders/quote",
+  authenticate,
+  requireRole(["client", "seller", "admin"]),
+  validate(QuoteOrderSchema),
+  async (req, res) => {
+    await orderController.quote(req, res);
+  }
+);
 
   // 2. Mis órdenes (Clientes)
   router.get("/orders/my", authenticate, async (req, res) => {

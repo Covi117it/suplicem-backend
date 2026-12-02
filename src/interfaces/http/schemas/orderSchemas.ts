@@ -214,3 +214,14 @@ export const GetOrdersQuerySchema = z
 export const OrderIdParamSchema = z.object({
   id: z.string().trim().min(3, "ID de orden inválido"),
 });
+
+export const QuoteOrderSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        productId: z.string().min(1, "productId es requerido"),
+        quantity: z.number().positive("quantity debe ser mayor a 0"),
+      })
+    )
+    .min(1, "Debe incluir al menos un producto para cotizar"),
+});
