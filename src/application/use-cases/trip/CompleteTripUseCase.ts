@@ -28,6 +28,10 @@ export class CompleteTripUseCase {
       throw new Error("El viaje no fue encontrado.");
     }
 
+    if (userRole !== "admin" && userRole !== "driver") {
+      throw new Error("Acceso denegado: no tienes permisos para completar este viaje.");
+    }
+
     if (userRole === "driver") {
       const assignedDriver =
         trip.assignedDriverId ||
