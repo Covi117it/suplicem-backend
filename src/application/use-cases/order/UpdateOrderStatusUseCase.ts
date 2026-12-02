@@ -47,7 +47,13 @@ export class UpdateOrderStatusUseCase {
     status: "approved" | "rejected" | "completed",
     reason?: string,
     driverId?: string,
-    tripsPlan?: Array<{ totalTons: number; driverId?: string; comments?: string }>
+    tripsPlan?: Array<{
+      totalTons: number;
+      driverId?: string;
+      comments?: string;
+      deliveryId?: string;
+      destinationAddress?: any;
+    }>
   ): Promise<void> {
     if (status === "rejected" && (!reason || reason.trim().length < 5)) {
       throw new Error("El motivo de rechazo debe tener al menos 5 caracteres");
@@ -156,15 +162,22 @@ export class UpdateOrderStatusUseCase {
                 );
                 const generatedPin = Math.floor(1000 + Math.random() * 9000).toString();
 
+                const nowIso = new Date().toISOString();
+                const isFractionalPlan = tripsPlan.length > 1;
                 const tripPayload = {
                   tripNumber,
                   orderIds: [orderId],
                   comments: plan.comments || order.comments || `Viaje ${i + 1} de ${tripsPlan.length} por aprobación`,
                   totalTons: Number(plan.totalTons.toFixed(2)),
-                  status: tripDriver ? "assigned" : "available",
-                  assignedDriverId: tripDriver,
-                  createdAt: new Date().toISOString(),
+                  status: tripDriver ? "accepted" : "available",
+                  assignedDriverId: tripDriver || undefined,
+                  driverId: tripDriver || undefined,
+                  acceptedAt: tripDriver ? nowIso : undefined,
+                  createdAt: nowIso,
                   deliveryPin: generatedPin,
+                  deliveryId: plan.deliveryId || undefined,
+                  destinationAddress: plan.destinationAddress || undefined,
+                  isFractional: isFractionalPlan,
                 };
 
                 if (this.tripRepo.createTripAtomic) {

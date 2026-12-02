@@ -17,6 +17,7 @@ export interface TripRepository {
     splitOptions?: {
       splitAt?: string;
       splitReason?: string;
+      replacementStatus?: "split" | "canceled";
     }
   ): Promise<string[]>;
   getAvailable(driverId?: string): Promise<Trip[]>;

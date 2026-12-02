@@ -134,6 +134,8 @@ export const UpdateOrderStatusSchema = z
           totalTons: z.number().positive("totalTons debe ser mayor a 0"),
           driverId: z.string().optional(),
           comments: z.string().optional(),
+          deliveryId: z.string().optional(),
+          destinationAddress: AddressSchema.optional().nullable(),
         })
       )
       .optional(),
