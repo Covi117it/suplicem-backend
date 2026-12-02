@@ -93,10 +93,25 @@ export class GetDashboardSummaryUseCase {
     return GetDashboardSummaryUseCase.summaryCache.getOrLoad(cacheKey, async () => {
       const orderFilter: any = isSeller ? { sellerId: actor.uid, limit: 150 } : { limit: 150 };
 
+      const loadDashboardTrips = async (): Promise<Trip[]> => {
+        if (!this.tripRepo.getActiveTrips) {
+          return this.tripRepo.getAll({ limit: 150 });
+        }
+        const [active, completed] = await Promise.all([
+          this.tripRepo.getActiveTrips(),
+          this.tripRepo.getAll({ status: "completed", limit: 100 }),
+        ]);
+        const byId = new Map<string, Trip>();
+        [...active, ...completed].forEach((t) => {
+          if (t.id) byId.set(t.id, t);
+        });
+        return Array.from(byId.values());
+      };
+
       const [orders, allTrips, dashboardUsersData] = isSeller
         ? await Promise.all([
             this.orderRepo.getAll(orderFilter),
-            this.tripRepo.getActiveTrips ? this.tripRepo.getActiveTrips() : this.tripRepo.getAll(),
+            loadDashboardTrips(),
             Promise.all([
               this.userRepo.getAll({ userType: "client", sellerId: actor.uid, limit: 20 }),
               this.userRepo.getAll({ userType: "driver", status: "active", limit: 50 }),
@@ -115,7 +130,7 @@ export class GetDashboardSummaryUseCase {
           ])
         : await Promise.all([
             this.orderRepo.getAll(orderFilter),
-            this.tripRepo.getActiveTrips ? this.tripRepo.getActiveTrips() : this.tripRepo.getAll(),
+            loadDashboardTrips(),
             Promise.all([
               this.userRepo.getAll({ userType: "client", limit: 20 }),
               this.userRepo.getAll({ userType: "driver", status: "active", limit: 50 }),
@@ -179,7 +194,7 @@ export class GetDashboardSummaryUseCase {
       [...clients, ...drivers, ...sellers].forEach((u) => userById.set(u.uid, u));
 
       const validOrders = scopedOrders.filter(
-        (o: any) => o.status !== "cancelled" && o.status !== "rejected"
+        (o: any) => o.status === "approved" || o.status === "completed"
       );
 
       const totalBilled = validOrders.reduce((acc, o) => acc + calcOrderBilled(o), 0);
