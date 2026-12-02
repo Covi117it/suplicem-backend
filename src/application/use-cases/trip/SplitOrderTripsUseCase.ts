@@ -96,15 +96,18 @@ export class SplitOrderTripsUseCase {
       );
     }
 
-    // 3. Identificar viajes previos a marcar como fraccionados
+    // 3. Identificar viajes previos reemplazables (solo activos no iniciados)
     const replaceableTrips = existingTrips.filter((t) =>
       ["available", "assigned", "accepted"].includes(t.status || "")
     );
     const tripIdsToCancel = replaceableTrips.map((t) => t.id).filter(Boolean) as string[];
     const parentTrip = replaceableTrips[0];
     const nowIso = new Date().toISOString();
-    const isSplitOperation = trips.length > 1 || Boolean(parentTrip);
-    const splitReason = "Reemplazado por nueva planificación fraccionada de viajes";
+    const isSplitOperation = trips.length > 1
+    const replacementStatus: "split" | "canceled" = isSplitOperation ? "split" : "canceled";
+    const splitReason = isSplitOperation
+      ? "Reemplazado por nueva planificación fraccionada de viajes"
+      : "Reemplazado por replanificación directa del viaje";
 
     // 4. Construir en memoria los nuevos viajes planificados
     const tripsToCreate: Trip[] = [];
@@ -132,7 +135,11 @@ export class SplitOrderTripsUseCase {
       tripsToCreate.push({
         tripNumber,
         orderIds: [orderId],
-        comments: tripData.comments || `Viaje fraccionado ${i + 1} de ${trips.length} para la orden`,
+        comments:
+          tripData.comments ||
+          (isSplitOperation
+            ? `Viaje fraccionado ${i + 1} de ${trips.length} para la orden`
+            : "Viaje replanificado para la orden"),
         totalTons: Number(tripData.totalTons.toFixed(2)),
         status: isDriverAssigned ? "accepted" : "available",
         assignedDriverId: resolvedDriverId || undefined,
@@ -143,8 +150,8 @@ export class SplitOrderTripsUseCase {
         deliveryId: tripData.deliveryId || undefined,
         destinationAddress: tripData.destinationAddress || undefined,
         isFractional: isSplitOperation,
-        parentTripId: parentTrip?.id,
-        parentTripNumber: parentTrip?.tripNumber,
+        parentTripId: isSplitOperation ? parentTrip?.id : undefined,
+        parentTripNumber: isSplitOperation ? parentTrip?.tripNumber : undefined,
         splitAt: isSplitOperation ? nowIso : undefined,
       });
     }
@@ -154,12 +161,13 @@ export class SplitOrderTripsUseCase {
       return await this.tripRepo.createSplitTripsAtomic(orderId, tripsToCreate, tripIdsToCancel, {
         splitAt: nowIso,
         splitReason,
+        replacementStatus,
       });
     }
 
     // Fallback retrocompatible para mocks de pruebas unitarias
     for (const cancelId of tripIdsToCancel) {
-      await this.tripRepo.updateTripStatus(cancelId, "split", splitReason);
+      await this.tripRepo.updateTripStatus(cancelId, replacementStatus, splitReason);
     }
     const createdTripIds: string[] = [];
     for (const newTrip of tripsToCreate) {

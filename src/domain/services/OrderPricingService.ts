@@ -33,18 +33,35 @@ export class OrderPricingService {
       }
     }
 
-    // 2. Motor de Lotes y Tarifas por Volumen
+       // 2. Motor de Lotes y Tarifas por Volumen (Fuente Única de Verdad)
+    const lotMap: Record<string, number> = {
+      ...(product.lotPrices || {}),
+      ...(product.manualLotPrices || {}),
+    };
     const lotSize = product.lotSize || (isCement ? 500 : 0);
-    const lotPrice = product.lotPrice || (lotSize > 0 ? unitPrice * lotSize : 0);
+    const configuredLotPrice =
+      Number(product.lotPrice) > 0
+        ? Number(product.lotPrice)
+        : Number(lotMap[String(lotSize)]) > 0
+        ? Number(lotMap[String(lotSize)])
+        : lotSize > 0
+        ? unitPrice * lotSize
+        : 0;
+
     let subtotal = Number((unitPrice * requestedQuantity).toFixed(2));
 
-    const directLotPrice = product.lotPrices?.[String(requestedQuantity)];
+    const directLotPrice = lotMap[String(requestedQuantity)];
     if (directLotPrice !== undefined && Number(directLotPrice) > 0) {
       subtotal = Number(Number(directLotPrice).toFixed(2));
-    } else if (lotSize > 0 && lotPrice > 0 && requestedQuantity >= lotSize) {
+    } else if (lotSize > 0 && configuredLotPrice > 0 && requestedQuantity >= lotSize) {
       const fullLots = Math.floor(requestedQuantity / lotSize);
       const remainderBags = requestedQuantity % lotSize;
-      subtotal = Number((fullLots * lotPrice + remainderBags * unitPrice).toFixed(2));
+      const remainderDirect = lotMap[String(remainderBags)];
+      const remainderSubtotal =
+        remainderBags > 0 && remainderDirect !== undefined && Number(remainderDirect) > 0
+          ? Number(remainderDirect)
+          : remainderBags * unitPrice;
+      subtotal = Number((fullLots * configuredLotPrice + remainderSubtotal).toFixed(2));
     }
 
     return {
