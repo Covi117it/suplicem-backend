@@ -17,6 +17,7 @@ import { TripFirestoreRepository } from "../../../infrastructure/firestore/TripF
 import { IdempotencyFirestoreRepository } from "../../../infrastructure/firestore/IdempotencyFirestoreRepository";
 import { NotificationFirestoreRepository } from "../../../infrastructure/firestore/NotificationFirestoreRepository";
 import { NotificationDispatcherService } from "../../../application/services/NotificationDispatcherService";
+import { QuoteOrderUseCase } from "../../../application/use-cases/order/QuoteOrderUseCase";
 
 const tripRepo = new TripFirestoreRepository();
 const locationRepo = new LocationFirestoreRepository();
@@ -47,6 +48,7 @@ export class OrderController {
     private updateOrderStatusUseCase = new UpdateOrderStatusUseCase(orderRepo, tripRepo, userRepo, notificationDispatcher),
     private updateOrderDeliveriesUseCase = new UpdateOrderDeliveriesUseCase(orderRepo),
     private updateOrderReceiptUseCase = new UpdateOrderReceiptUseCase(orderRepo),
+    private quoteOrderUseCase = new QuoteOrderUseCase(productRepo),
     private getOrderDispatchPlanUseCase = new GetOrderDispatchPlanUseCase(orderRepo)
   ) {}
     async create(req: Request, res: Response) {
@@ -301,4 +303,18 @@ export class OrderController {
       });
     }
   }
+
+  async quote(req: Request, res: Response) {
+  try {
+    const authUser = (req as any).user;
+    const quote = await this.quoteOrderUseCase.execute(req.body.items, authUser);
+    return res.status(200).json({ success: true, quote });
+  } catch (error: any) {
+    const statusCode = error.message?.includes("Acceso denegado") ? 403 : 400;
+    return res.status(statusCode).json({
+      success: false,
+      message: error.message || "Error al calcular cotización de la orden",
+    });
+  }
+}
 }
